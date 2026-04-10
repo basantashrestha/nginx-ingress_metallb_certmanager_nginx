@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-html
+data:
+  index.html: |
+    <html>
+    <head><title>dev.freetools.bid</title></head>
+    <body>
+      <h1>Dev Freetools Bid</h1>
+      <p>This is my custom Nginx page</p>
+    </body>
+    </html>

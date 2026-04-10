@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-prod
+spec:
+  replicas: 2 
+  selector:
+    matchLabels:
+      app: nginx-prod
+  template:
+    metadata:
+      labels:
+        app: nginx-prod
+    spec:
+      containers:
+      - name: hrk-nginx
+        image: docker.io/library/hrk-nginx:v1 #the image should be on node where it is launched eg. worker 
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 80
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hrk-nginx-service
+spec:
+  selector:
+    app: nginx-prod
+  ports:
+    - port: 80
+      targetPort: 80
