@@ -1,0 +1,98 @@
+Hosting application on kubernetes cluster with nginx-ingress, certmanager and lets encrypt tls: 
+
+Architecture 
+Internet
+↓
+Public IP (Proxmox host)
+↓ (port forward 80,443)
+Ingress Controller (MetalLB IP)
+↓
+Kubernetes Service → Pod (nginx)
+
+
+Proxmox host (Public Ip)  
+2 VMs . 1 control plane and 1 worker node. 
+Node static ip on VM /etc/netplan/50-cloud-init.yaml 
+Kubernetes cluster using kubeadm ( refer to other documentation ) 
+Calico for CNI
+
+On Proxmox host for setting IP 
+/etc/network/interfaces
+
+auto lo
+iface lo inet loopback
+iface nic0 inet manual
+auto vmbr0
+iface vmbr0 inet static
+    address 202.63.242.250/25
+    gateway 202.63.242.129
+    bridge-ports nic0
+    bridge-stp off
+    bridge-fd 0
+auto vmbr1
+iface vmbr1 inet static
+        address 192.168.6.1
+        netmask 255.255.255.128
+        bridge_ports none
+        bridge_stp off
+        bridge_fd 0
+source /etc/network/interfaces.d/*
+
+
+Port forward on Proxmox Host
+/etc/sysctl.conf
+net.ipv4.ip_forward=1
+
+
+Installing required pods, services, deployments 
+kubectl apply -f metallb-native.yaml 	– installs the metallb software (component as pod) 
+kubectl apply -f metallb-config.yaml 	– metallb configuration 
+kubectl apply -f deploy.yaml 		– Installs nginx-ingress controller
+(installs ingress-nginx, setup related pods and services, does reverse proxy routing external http/https traffic,  virtualhosting/config) 
+kubectl apply -f nginx.yaml 		– ( actual application1 + service )  
+kubectl apply -f nginx-prod.yaml	– ( actual application2 + service ) 
+kubectl apply -f cert-manager.yaml	– request ssl certificate equivalent to certbot
+kubectl apply -f issuer.yaml  		– ( contains instruction where to get instruction from  ) 
+kubectl apply -f ingress.yaml 		– (routes http traffic to services. We can have multiple domains here 
+
+
+Based on ip range defined on metalb-config.yml. 
+You will get IP for load balancer. which can be checked with 
+kubectl get svc -n ingress-nginx
+
+
+Port fording and NAT masquerading On proxmox host 
+For port forwarding
+iptables -t nat -A PREROUTING -p tcp -d 202.63.242.250 --dport 80 -j DNAT --to-destination 192.168.6.100:80
+iptables -t nat -A PREROUTING -p tcp -d 202.63.242.250 --dport 443 -j DNAT --to-destination 192.168.6.100:443
+
+For NAT 
+iptables -t nat -A POSTROUTING -j MASQUERADE
+
+netfilter-persistent save
+
+—------------------------------------------------------------------
+
+Some Notes: 
+Even though NodePorts exist:31447 / 31182m You do not use them because:
+MetalLB already exposes clean ports 80/443
+Ingress expects standard ports for Let’s Encrypt
+
+----
+Final Flow: 
+dev.freetools.bid
+       ↓
+202.63.242.250 (Proxmox)
+       ↓ iptables NAT
+192.168.6.100 (MetalLB)
+       ↓
+Ingress Controller
+       ↓
+nginx-service → pod
+
+—-------------------------
+
+Note: 
+You can setup argoCD. First Install argocd pod component. And then use application.yml to configure argocd which git repo should be reflected. 
+
+You can install grafana and prometheus through helm install. 
